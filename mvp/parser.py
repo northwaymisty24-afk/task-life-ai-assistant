@@ -35,9 +35,9 @@ class MockParser:
             part = part.strip()
             if not part:
                 continue
-            note = re.fullmatch(r"(?:日记|随手记)[：:]\s*(.+)", part)
+            note = re.fullmatch(r"(今天|昨天|前天)?(?:日记|随手记)[：:]\s*(.+)", part)
             if note:
-                diary.append({"content": note[1], "occurred_on": None})
+                diary.append({"content": note[2], "occurred_on": (business_today() + timedelta(days={"今天": 0, "昨天": -1, "前天": -2}[note[1]])).isoformat() if note[1] else None})
                 continue
             targeted = re.fullmatch(r"(昨天|前天|今天)?(进展|打卡)【([^】]+)】[：:]\s*(.+)", part)
             if targeted:
@@ -56,7 +56,7 @@ class MockParser:
             clarification = clarification or result["clarification"]
             feeling = "跟朋友聊完没那么焦虑了"
             if feeling in part:
-                diary.append({"content": feeling, "occurred_on": None})
+                diary.append({"content": feeling, "occurred_on": business_today().isoformat() if "今天" in part else None})
         if not records and not diary and not clarification:
             clarification = "需要确认要记录的内容。"
         if diary and not records:

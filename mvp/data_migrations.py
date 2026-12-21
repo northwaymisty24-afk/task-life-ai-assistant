@@ -17,6 +17,11 @@ def migrate(db: Database) -> None:
     with db.session() as conn:
         conn.execute("BEGIN IMMEDIATE")
         current = conn.execute("PRAGMA user_version").fetchone()[0]
+        if current == 2 and len(versions) >= 3:
+            # PR #8 alone used version 2 for r3 tables. Do not guess its schema.
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "r3_sources" in tables and "channel_identities" not in tables:
+                raise RuntimeError("检测到独立 PR #8 的版本 2 数据库；请备份并由发布负责人迁移，不可直接升级")
         if current > versions[-1]:
             raise RuntimeError("数据库版本高于当前代码支持的版本")
         for version, path in zip(versions, files):
