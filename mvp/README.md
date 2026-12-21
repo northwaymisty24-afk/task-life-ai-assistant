@@ -56,8 +56,10 @@ are in [`../docs/member-one-channel.md`](../docs/member-one-channel.md).
 
 ## LLM configuration
 
-The key is read only from `OPENCODE_API_KEY`. It is never stored in this repo,
-written to logs, or returned in API errors.
+The administrator can configure a complete generic profile (`LLM_BASE_URL`,
+`LLM_API_KEY`, `LLM_MODEL`, optional `LLM_FALLBACK_MODEL` and `LLM_EXTRA_BODY`),
+or keep the legacy OPENCODE configuration shown below. Never commit secrets.
+See [Linux deployment guide](../docs/urgent-deployment-linux.md).
 
 ```powershell
 $env:LLM_MODE = "opencode"

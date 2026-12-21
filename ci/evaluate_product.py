@@ -12,6 +12,7 @@ import time
 
 from mvp.app import make_pipeline
 from mvp.parser import MockParser
+from mvp.llm_client import configured_api_key
 from mvp.task_fields import business_today
 
 # Expected outcome is a lower-bound acceptance test, not an exhaustive gold label.
@@ -40,8 +41,8 @@ def main():
     out=Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=False)
     os.environ["LLM_MODE"]="mock" if args.mode=="mock" else "opencode"
-    if args.mode=="live" and not os.environ.get("OPENCODE_API_KEY"):
-        raise SystemExit("Live mode requires OPENCODE_API_KEY. No mock fallback.")
+    if args.mode=="live" and not configured_api_key():
+        raise SystemExit("Live mode requires LLM_API_KEY or legacy OPENCODE_API_KEY. No mock fallback.")
     rows=[]
     with tempfile.TemporaryDirectory(prefix="life-eval-") as temp:
         pipeline=make_pipeline(Path(temp)/"test.db")

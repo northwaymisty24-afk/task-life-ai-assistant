@@ -9,15 +9,60 @@ import unittest
 from unittest.mock import patch
 
 from mvp.app import make_pipeline
-from mvp.llm_client import build_client_or_none
+from mvp.llm_client import build_client_or_none, configured_api_key
 from mvp.task_fields import business_today
 
 
 class ModelConfigTest(unittest.TestCase):
     def test_live_missing_key_does_not_silently_use_mock(self):
-        with patch.dict(os.environ, {"LLM_MODE": "opencode", "OPENCODE_API_KEY": ""}, clear=False):
+        with patch.dict(os.environ, {"LLM_MODE": "opencode", "OPENCODE_API_KEY": ""}, clear=True):
             with self.assertRaises(RuntimeError):
                 build_client_or_none()
+
+    def test_generic_profile_sends_options_and_keeps_key_separate(self):
+        requests = []
+        class Stub(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+            def do_POST(self):
+                payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                requests.append((payload, self.headers.get("Authorization"),
+                                 self.headers.get("x-opencode-session")))
+                body = json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        server = HTTPServer(("127.0.0.1", 0), Stub)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            env = {"LLM_MODE": "api", "LLM_PROVIDER": "bailian",
+                   "LLM_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1",
+                   "LLM_MODEL": "new-model", "LLM_API_KEY": "test-generic-key",
+                   "LLM_EXTRA_BODY": '{"enable_thinking":false}',
+                   "OPENCODE_API_KEY": "legacy-do-not-send"}
+            with patch.dict(os.environ, env, clear=True):
+                client = build_client_or_none()
+                self.assertEqual(client.models, ["new-model"])
+                client.complete([{"role": "user", "content": "synthetic"}], model="new-model")
+                self.assertEqual(requests[0][1:], ("Bearer test-generic-key", None))
+                self.assertIs(requests[0][0]["enable_thinking"], False)
+                self.assertEqual(requests[0][0]["model"], "new-model")
+            with patch.dict(os.environ, {**env, "LLM_API_KEY": ""}, clear=True):
+                self.assertEqual(configured_api_key(), "")
+                with self.assertRaises(RuntimeError):
+                    build_client_or_none()
+            with patch.dict(os.environ, {**env, "LLM_EXTRA_BODY": '{"messages":[]}'}, clear=True):
+                with self.assertRaises(RuntimeError):
+                    build_client_or_none()
+            with patch.dict(os.environ, {**env, "LLM_BASE_URL": "http://example.com/v1"}, clear=True):
+                with self.assertRaises(RuntimeError):
+                    build_client_or_none()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
 
     def test_compatible_http_parser_fallback_and_trace(self):
         seen = []
@@ -43,7 +88,7 @@ class ModelConfigTest(unittest.TestCase):
         try:
             with TemporaryDirectory() as d, patch.dict(os.environ, {"LLM_MODE":"opencode","OPENCODE_API_KEY":"synthetic-key",
                 "OPENCODE_GO_BASE_URL":f"http://127.0.0.1:{server.server_port}/v1",
-                "OPENCODE_GO_MODEL":"model-primary","OPENCODE_GO_FALLBACK_MODEL":"model-fallback"},clear=False):
+                "OPENCODE_GO_MODEL":"model-primary","OPENCODE_GO_FALLBACK_MODEL":"model-fallback"},clear=True):
                 pipeline=make_pipeline(Path(d)/"db.sqlite")
                 response=pipeline.run_turn(user_id="synthetic-user",source="h5",source_message_id="model-e2e",content="提交论文")
                 self.assertEqual(response["code"],"OK")

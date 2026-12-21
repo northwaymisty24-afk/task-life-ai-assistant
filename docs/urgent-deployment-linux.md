@@ -4,7 +4,7 @@
 
 ## 1. 云资源与域名
 
-先确认组内是否已有可访问的服务器和 HTTPS 域名，避免重复购买。无现成资源时，选中国香港的轻量服务器（Ubuntu 24.04 LTS，x86_64，2 vCPU/2 GB，1 个月，固定公网 IPv4，优先面向大陆访问的线路）。无需 GPU/独立数据库。内存 1 GB 也可能运行，但 2 GB 留出系统余量。不要开放 18765；公网站点只开 80/443，SSH 22 限于管理员来源。香港区域无需中国内地 ICP 备案，但微信平台自身的 URL/域名与风控限制仍要真机确认。
+先确认组内是否已有可访问的服务器和 HTTPS 域名，避免重复购买。无现成资源时，选中国香港或新加坡的轻量服务器（Ubuntu 24.04 LTS，x86_64，2 vCPU/2 GB，1 个月，固定公网 IPv4，优先面向大陆访问的线路）。无需 GPU/独立数据库。内存 1 GB 也可能运行，但 2 GB 留出系统余量。不要开放 18765；公网站点只开 80/443，SSH 22 限于管理员来源。香港、新加坡等海外区域无需中国内地 ICP 备案，但微信平台自身的 URL/域名与风控限制仍要真机确认。
 
 优先用已有域名/子域名解析到公网 IP；没有域名时可用合规域名服务，或将临时隧道仅用于紧急验证（URL 变化后必须更新回调和 PUBLIC_BASE_URL，国内访问不保证）。不要将明文 HTTP 或自签证书当作正式登录入口。IP-only HTTPS 需证书客户端支持 IP 证书，微信是否接受仍须验证。
 
@@ -51,19 +51,37 @@ sudo systemctl status task-life-assistant --no-pager
 ```
 若服务器已有其他站点，不能直接覆盖 Caddyfile；合入单个站点配置并验证。Caddy 应能通过 80/443 获得受信任证书。服务使用非 root 的 tasklife 用户、独立持久数据库，重启程序不会清空数据库。不要把 `--reset-db` 或 `--demo` 与真实数据库一起使用（demo 会重置数据库）。
 
+### 无域名时：公网 IP 的 HTTPS
+
+Let’s Encrypt 自 2026 年起支持公网 IP 证书（有效约 160 小时）。仅在 IP 固定且公网 80/443 可达时尝试；不要默认 Caddy 旧版本的 IP 自动 TLS 是公信证书。无域名时可用 Nginx + Certbot 5.4 或更高版：
+
+1. 在专用服务器安装 Nginx 与官方支持的新版 Certbot，确认 `certbot --version`（Ubuntu 默认 apt 旧版本可能不支持 IP）。
+2. Nginx 在 80 端口专门提供 `/.well-known/acme-challenge/` 的 webroot，例如 `/var/www/acme`；其他路径仅重定向到 HTTPS（或在签证前返回非敏感健康状态），不能暴露登录令牌。
+3. 用暂存环境先验证 `sudo certbot certonly --staging --preferred-profile shortlived --webroot --webroot-path /var/www/acme --ip-address 公网IP`；再按官方说明用正式环境签发受信任证书（若已有 staging 证书则明确替换，核对证书名称）。
+4. Nginx 443 站点使用实际签发证书路径、反代 localhost:18765，禁用 /internal/*，添加 no-store 和 no-referrer 响应头。不要记录带令牌的 URL；验证后再启用。关闭 Caddy 避免占用端口。
+5. 检查 Certbot 自动续期任务，并配置续期后重载 Nginx 的 deploy hook，验证自动续期。使用实际 `https://公网IP` 修改 PUBLIC_BASE_URL，微信后台提交回调后真机确认。
+
+官方教程：https://letsencrypt.org/2026/03/11/shorter-certs-certbot 。此方案尚未远程安装验证；微信是否接受 IP 形式回调/登录链接也未实测，如失败则换已获授权的域名方案。
+
 ## 4. 真实模型 API
 
-代码已支持 OpenAI Chat Completions 兼容协议，变量虽名为 OPENCODE，但可换服务商。以阿里云百炼按量付费为例：开通百炼，在目标地域创建 API Key，查看控制台 API 调用示例。如下是北京旧共享兼容域名例子（以控制台实际工作空间地址为准，地域与密钥匹配）：
+代码支持 OpenAI Chat Completions 兼容协议。下列变量由服务器管理员配置，一套完整配置优先于旧 `OPENCODE_*`；不混用旧密钥和新地址。个人自带 Key 可通过独立部署/管理员配置使用，当前不开放普通用户自行输入任意 API 地址和密钥的页面，避免 SSRF、隐私泄露和代付滥用。
+
+以阿里云百炼国际站新加坡地域为例（实际工作空间地址、可用模型、额度以控制台为准）：
 
 ```ini
-LLM_MODE=opencode
-OPENCODE_API_KEY=<仅在服务器编辑，不复制到聊天或 Git>
-OPENCODE_GO_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-OPENCODE_GO_MODEL=qwen-plus
-OPENCODE_GO_FALLBACK_MODEL=qwen-flash
+LLM_MODE=api
+LLM_PROVIDER=bailian
+LLM_API_KEY=<仅在服务器编辑，不复制到聊天或 Git>
+LLM_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+LLM_MODEL=qwen3.7-plus
+LLM_FALLBACK_MODEL=
+LLM_EXTRA_BODY='{"enable_thinking":false}'
 ```
 
-BASE_URL 不加 /chat/completions，代码自动拼接。先确认两个模型在该工作空间可调用。若已有其他兼容 API，用其真实地址与型号；不要将 ChatGPT Plus 登录凭据当作模型 API key。配置前确认余额、限流和预算预警；没有 key 时真实模式拒绝启动，避免无提示回落 mock。
+中国站北京地域的共享兼容地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`；密钥与模型服务地域、计费方案匹配。中国站与国际站各有独立的新人免费政策，旧 `qwen-plus`、`qwen-flash` 已不再发放原有免费额度。先核对赠送额度，开启免费额度用完即停及预算预警。备用模型先留空，确认有额度或已授权计费再启用。不同模型支持的附加参数不同，`LLM_EXTRA_BODY` 可以配置厂商专属 JSON 字段。豆包方舟可使用其官方兼容 Base URL `https://ark.cn-beijing.volces.com/api/v3` 和控制台的 Model ID，按厂商要求调整或清空附加字段。
+
+Base URL 不加 /chat/completions。未经模型服务授权的第三方工具订阅不是 API Key。实际向模型服务传输用户文本，需要告知试用者并征得同意。真实模式没有配置密钥时拒绝启动；HTTP 401 明确提示核对密钥、地域和计费方案；HTTP 403、429 提示权限/额度/限流，不返回供应商原始错误体。旧部署仍可只使用 `OPENCODE_*`；切换通用配置时须填写完整通用配置组。
 
 先运行一例真实模型测试（会产生少量 API 费用，输入是合成测试数据，不修改线上数据库）：
 ```bash

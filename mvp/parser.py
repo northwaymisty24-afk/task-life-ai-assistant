@@ -123,7 +123,7 @@ class OpenCodeGoParser:
     def __init__(self, client: OpenCodeGoClient | None = None, *, expanded: bool = False):
         self.client = client or build_client_or_none()
         if self.client is None:
-            raise RuntimeError("OpenCode Go parser requires OPENCODE_API_KEY")
+            raise RuntimeError("Model parser requires a configured API key")
         self.version = f"{self.client.primary_model}:spec-v1.0"
         self.expanded = expanded
         self._call = threading.local()
@@ -268,7 +268,7 @@ records 中每条只能包含以下字段：
                 failures.append(str(exc))
             finally:
                 attempt["elapsed_ms"] = round((time.monotonic() - started) * 1000)
-        raise RuntimeError("OpenCode Go parse failed: " + " | ".join(failures))
+        raise RuntimeError("Model API parse failed: " + " | ".join(failures))
 
 
 def validate_parse_result(result: dict, *, expanded: bool = False, source_content: str | None = None) -> dict:
