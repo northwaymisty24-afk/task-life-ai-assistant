@@ -1,14 +1,20 @@
 """Repeatable local HTTP smoke test for the integrated A/B/C delivery."""
 import json
+import unittest
 from datetime import timedelta
 from mvp.parser import MockParser
 from mvp.pipeline import Pipeline
 from mvp.task_fields import business_today
 from mvp.db import Database
-from mvp.tests.test_session_api import SessionApiTest
+from mvp.tests import test_session_api
 
 
-class IntegratedDeliveryTest(SessionApiTest):
+class IntegratedDeliveryTest(unittest.TestCase):
+    setUp = test_session_api.SessionApiTest.setUp
+    tearDown = test_session_api.SessionApiTest.tearDown
+    _request = test_session_api.SessionApiTest._request
+    _login = test_session_api.SessionApiTest._login
+
     def test_integrated_channels_and_life(self):
         self.pipeline = Pipeline(Database(self.temp_dir.name + "/session.db"), MockParser(expanded=True))
         self.handler_class.pipeline = self.pipeline

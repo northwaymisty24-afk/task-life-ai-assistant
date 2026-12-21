@@ -40,7 +40,8 @@ try {
         "mvp\web\connected.html",
         "mvp\web\backend-bridge.js",
         "mvp\web\login.html",
-        "mvp\migrations\002_channel_identity_delivery.sql"
+        "mvp\migrations\002_channel_identity_delivery.sql",
+        "mvp\migrations\003_role_three.sql"
     )
     foreach ($relative in $required) {
         $path = Join-Path $extractRoot $relative
@@ -85,7 +86,7 @@ try {
             throw "Packaged app demo failed with exit code $($process.ExitCode)."
         }
         $demoOutput = Get-Content -LiteralPath $stdoutPath -Raw
-        if ($demoOutput -notmatch '"status": "recorded"') {
+        if ($demoOutput -notmatch '"code": "OK"' -or $demoOutput -notmatch '"status": "clarification_required"' -or $demoOutput -notmatch '"entry_id"') {
             throw "Packaged app demo did not record the fixed case."
         }
     }
