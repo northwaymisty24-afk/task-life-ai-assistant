@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 from datetime import timedelta
 from typing import Protocol
 
@@ -124,6 +126,12 @@ class OpenCodeGoParser:
             raise RuntimeError("OpenCode Go parser requires OPENCODE_API_KEY")
         self.version = f"{self.client.primary_model}:spec-v1.0"
         self.expanded = expanded
+        self._call = threading.local()
+
+    @property
+    def last_model_evidence(self) -> dict:
+        """Only current thread's most recent model call, without keys or raw errors."""
+        return {"parser_version": self.version, "attempts": list(getattr(self._call, "attempts", []))}
 
     def parse(self, content: str, session_id: str | None = None) -> dict:
         today = business_today().isoformat()
@@ -219,7 +227,11 @@ records 中每条只能包含以下字段：
 - 事项、打卡与日记片段可以同源。只输出真实片段，提醒、旧事项修改和习惯定义由后续明确确认调用执行。
 """
         failures: list[str] = []
+        self._call.attempts = []
         for model in self.client.models:
+            started = time.monotonic()
+            attempt = {"requested_model": model}
+            self._call.attempts.append(attempt)
             try:
                 response = self.client.complete(
                     [
@@ -235,6 +247,8 @@ records 中每条只能包含以下字段：
                     max_tokens=4000,
                     reasoning_effort="none" if model == "hy4-flash-free" else None,
                 )
+                attempt["returned_model"] = response.get("model")
+                attempt["usage"] = response.get("usage") or {}
                 text = response["content"]
                 match = re.search(r"\{[\s\S]*\}", text)
                 if not match:
@@ -244,10 +258,16 @@ records 中每条只能包含以下字段：
                         f"content={text[:300]!r})"
                     )
                 result = json.loads(match.group(0))
-                return validate_parse_result(result, expanded=self.expanded,
+                validated = validate_parse_result(result, expanded=self.expanded,
                                              source_content=content if self.expanded else None)
+                attempt["status"] = "accepted"
+                return validated
             except Exception as exc:
+                attempt["status"] = "rejected"
+                attempt["error_type"] = type(exc).__name__
                 failures.append(str(exc))
+            finally:
+                attempt["elapsed_ms"] = round((time.monotonic() - started) * 1000)
         raise RuntimeError("OpenCode Go parse failed: " + " | ".join(failures))
 
 

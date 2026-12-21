@@ -307,6 +307,9 @@ class Pipeline:
                     if fresh["parse_status"] == "received":
                         parsed, tasks = save_parsed_items(conn, fresh, parsed)
                         write_trace(conn, event_id, "parse", "parse", parsed)
+                        evidence = getattr(self.parser, "last_model_evidence", None)
+                        if evidence:
+                            write_trace(conn, event_id, "model", "parse", evidence)
                         write_trace(conn, event_id, "persist", "persist", {"tasks": tasks})
                         update_event(conn, event_id=event_id, parse_status="parsed",
                                      parse_result_json=json.dumps(parsed, ensure_ascii=False))
@@ -318,6 +321,9 @@ class Pipeline:
                         update_event(conn, event_id=event_id, parse_status="failed",
                                      parse_result_json=json.dumps({"error": "PARSE_REJECTED"}))
                         write_trace(conn, event_id, "parse", "parse", {"error": "PARSE_REJECTED"})
+                        evidence = getattr(self.parser, "last_model_evidence", None)
+                        if evidence:
+                            write_trace(conn, event_id, "model", "parse", evidence)
                         write_trace(conn, event_id, "persist", "persist", {"tasks": []})
         with self.db.session() as conn:
             event = get_event(conn, event_id=event_id, user_id=user_id)

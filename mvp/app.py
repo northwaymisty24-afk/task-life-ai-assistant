@@ -60,7 +60,12 @@ class Handler(BaseHTTPRequestHandler):
     internal_api_token: str = ""
 
     def log_message(self, fmt: str, *args) -> None:
-        print(f"[http] {self.address_string()} {fmt % args}")
+        # The request line can contain a one-use login token or callback signature.
+        # Log only method/path and the HTTP status; never the query string.
+        if fmt == '"%s" %s %s' and len(args) >= 3:
+            print(f"[http] {getattr(self, 'command', '')} {urlparse(getattr(self, 'path', '')).path} {args[1]}")
+        else:
+            print("[http] request processing message")
 
     def _json(
         self,
@@ -72,6 +77,8 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(body)))
         for key, value in (headers or {}).items():
             self.send_header(key, value)
@@ -173,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
         body = (WEB_ROOT / name).read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -336,6 +345,16 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"code": "NOT_FOUND", "message": "not found"})
 
     def do_POST(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 0:
+                raise ValueError("negative content length")
+        except ValueError:
+            self._json(400, {"code": "VALIDATION_ERROR", "message": "Invalid Content-Length"})
+            return
+        if length > 1024 * 1024:
+            self._json(413, {"code": "PAYLOAD_TOO_LARGE", "message": "Request body exceeds 1 MiB"})
+            return
         parsed = urlparse(self.path)
         if parsed.path == "/wechat/callback":
             query = parse_qs(parsed.query)

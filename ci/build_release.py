@@ -16,7 +16,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = PROJECT_ROOT / "dist" / "goal-of-ours-mvp.zip"
 DEFAULT_METADATA = PROJECT_ROOT / "dist" / "release-metadata.json"
-INCLUDE_ROOTS = ("mvp", "deploy/bluepc")
+INCLUDE_ROOTS = ("mvp", "deploy/bluepc", "deploy/linux", "ci/evaluate_product.py")
 EXCLUDED_DIR_NAMES = {
     ".git",
     ".github",

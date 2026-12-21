@@ -90,6 +90,8 @@ def build_client_or_none() -> OpenCodeGoClient | None:
     if os.environ.get("LLM_MODE", "").strip().lower() == "mock":
         return None
     if not os.environ.get("OPENCODE_API_KEY"):
+        if os.environ.get("LLM_MODE", "").strip().lower() in {"opencode", "live", "api"}:
+            raise RuntimeError("Real model mode requires OPENCODE_API_KEY; refusing silent mock fallback")
         return None
     return OpenCodeGoClient()
 
